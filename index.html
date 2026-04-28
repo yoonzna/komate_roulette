@@ -1,0 +1,473 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>KoMate Lucky Roulette - Hyper Fast</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Pretendard:wght@400;600;800&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Pretendard', sans-serif;
+            background-color: #ffffff;
+            color: #1e40af; 
+            overflow: hidden;
+            height: 100vh;
+            margin: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+        }
+
+        /* 로고 및 타이틀 영역 */
+        .header-container {
+            margin-bottom: 2.5rem;
+            text-align: center;
+            pointer-events: none;
+        }
+        .logo-img {
+            height: 55px;
+            object-fit: contain;
+            margin: 0 auto 0.5rem auto;
+        }
+        .main-title {
+            color: #1d4ed8; 
+            font-size: 2.25rem; 
+            font-weight: 900;
+            letter-spacing: -0.025em;
+        }
+
+        #wheel-container {
+            position: relative;
+            width: min(85vw, 550px);
+            height: min(85vw, 550px);
+            filter: drop-shadow(0 20px 50px rgba(59, 130, 246, 0.15));
+        }
+
+        #wheel-canvas {
+            width: 100%;
+            height: 100%;
+            border-radius: 50%;
+            border: 12px solid #eff6ff;
+            /* 회전 시간을 0.3초로 극단적으로 단축 */
+            transition: transform 0.3s cubic-bezier(0.1, 0, 0.1, 1);
+            background: white;
+        }
+
+        /* 룰렛 바늘 */
+        .pointer {
+            position: absolute;
+            top: -25px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 46px;
+            height: 56px;
+            z-index: 30;
+            filter: drop-shadow(0 4px 6px rgba(0,0,0,0.2));
+        }
+
+        .pointer-svg {
+            fill: #2563eb; 
+            stroke: white;
+            stroke-width: 2;
+        }
+
+        /* 중앙 SPIN 버튼 */
+        .spin-btn-center {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 100px;
+            height: 100px;
+            background: #2563eb;
+            border: 6px solid #ffffff;
+            border-radius: 50%;
+            z-index: 40;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            box-shadow: 0 10px 25px rgba(37, 99, 235, 0.3);
+            transition: all 0.2s;
+            user-select: none;
+        }
+
+        .spin-btn-center:hover:not(.disabled) {
+            transform: translate(-50%, -50%) scale(1.08);
+            background: #1d4ed8;
+        }
+
+        .spin-btn-center:active:not(.disabled) {
+            transform: translate(-50%, -50%) scale(0.95);
+        }
+
+        .spin-btn-center.disabled {
+            background: #bfdbfe;
+            cursor: not-allowed;
+            box-shadow: none;
+        }
+
+        .spin-text {
+            font-weight: 900;
+            font-size: 1.1rem;
+            letter-spacing: 0.05em;
+            color: white;
+        }
+
+        /* 접이식 설정 패널 */
+        #settings-container {
+            position: fixed;
+            bottom: 24px;
+            right: 24px;
+            z-index: 50;
+        }
+
+        #settings-panel {
+            background: #ffffff;
+            border: 1px solid #dbeafe;
+            border-radius: 20px;
+            width: 340px;
+            transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+            overflow: hidden;
+            box-shadow: 0 15px 40px rgba(37, 99, 235, 0.1);
+        }
+
+        #settings-panel.collapsed {
+            height: 52px;
+            width: 120px;
+        }
+
+        .panel-header {
+            padding: 14px 20px;
+            cursor: pointer;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: #f0f7ff;
+            border-bottom: 1px solid #dbeafe;
+        }
+
+        .panel-body {
+            padding: 18px;
+            max-height: 450px;
+            overflow-y: auto;
+        }
+
+        .item-row input[type="text"], .item-row input[type="number"] {
+            background: #f8faff;
+            border: 1px solid #dbeafe;
+            color: #1e40af;
+            padding: 8px;
+            border-radius: 8px;
+            font-size: 0.85rem;
+            outline: none;
+        }
+
+        .color-picker {
+            width: 32px;
+            height: 32px;
+            padding: 0;
+            border: 2px solid #ffffff;
+            border-radius: 50%;
+            cursor: pointer;
+            overflow: hidden;
+            box-shadow: 0 0 0 1px #dbeafe;
+        }
+        
+        .color-picker::-webkit-color-swatch-wrapper { padding: 0; }
+        .color-picker::-webkit-color-swatch { border: none; }
+
+        /* 결과 모달 */
+        #result-modal {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(30, 58, 138, 0.4); 
+            z-index: 100;
+            align-items: center;
+            justify-content: center;
+            backdrop-filter: blur(10px);
+        }
+
+        .modal-content {
+            background: #ffffff;
+            padding: 4rem 3rem;
+            border-radius: 40px;
+            text-align: center;
+            box-shadow: 0 25px 60px rgba(30, 58, 138, 0.2);
+            animation: popIn 0.5s cubic-bezier(0.26, 0.53, 0.74, 1.48);
+            max-width: 90%;
+            width: 450px;
+            border: 1px solid #dbeafe;
+        }
+
+        @keyframes popIn {
+            from { transform: scale(0.8); opacity: 0; }
+            to { transform: scale(1); opacity: 1; }
+        }
+
+        ::-webkit-scrollbar { width: 5px; }
+        ::-webkit-scrollbar-thumb { background: #bfdbfe; border-radius: 10px; }
+    </style>
+</head>
+<body>
+
+    <!-- 최상단 로고 및 타이틀 영역 -->
+    <div class="header-container">
+        <img src="https://www.saraminimage.co.kr/pds/help_desk/live/2026/01/t8hezd81_8pn2-2so1qs_20260107155001.png" 
+             alt="KoMate" 
+             class="logo-img" 
+             onerror="this.style.display='none';">
+        <h1 class="main-title">LUCKY ROULETTE</h1>
+    </div>
+
+    <div id="wheel-container">
+        <div class="pointer">
+            <svg class="pointer-svg" viewBox="0 0 24 24">
+                <path d="M12 21l-8-14h16l-8 14z"/>
+            </svg>
+        </div>
+        <canvas id="wheel-canvas" width="1000" height="1000"></canvas>
+        <div id="spin-button" class="spin-btn-center">
+            <span class="spin-text">SPIN</span>
+        </div>
+    </div>
+
+    <!-- 설정 패널 -->
+    <div id="settings-container">
+        <div id="settings-panel" class="collapsed">
+            <div class="panel-header" id="panel-toggle">
+                <div class="flex items-center gap-2">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-blue-600"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
+                    <span class="font-bold text-blue-800">설정</span>
+                </div>
+                <span id="toggle-icon" class="text-xs text-blue-400">▼</span>
+            </div>
+            <div class="panel-body">
+                <div id="items-list" class="space-y-4 mb-4"></div>
+                <button id="add-item" class="w-full py-2 bg-blue-50 border border-dashed border-blue-200 rounded-xl text-blue-600 hover:bg-blue-100 transition-colors font-semibold text-xs">
+                    + 항목 추가
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 결과 모달 -->
+    <div id="result-modal">
+        <div class="modal-content">
+            <h2 class="text-blue-600 text-xs font-bold tracking-[0.4em] mb-3 uppercase">Winner Selected</h2>
+            <div id="winner-name" class="text-5xl font-black text-blue-900 mb-10 leading-tight">품목명</div>
+            <button id="close-modal" class="w-full bg-blue-600 text-white px-10 py-4 rounded-2xl font-bold hover:bg-blue-700 transition-all shadow-xl shadow-blue-200">
+                확인
+            </button>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('wheel-canvas');
+        const ctx = canvas.getContext('2d');
+        const spinBtn = document.getElementById('spin-button');
+        const itemsList = document.getElementById('items-list');
+        const addItemBtn = document.getElementById('add-item');
+        const resultModal = document.getElementById('result-modal');
+        const winnerNameDisplay = document.getElementById('winner-name');
+        const closeModalBtn = document.getElementById('close-modal');
+        const settingsPanel = document.getElementById('settings-panel');
+        const panelToggle = document.getElementById('panel-toggle');
+        const toggleIcon = document.getElementById('toggle-icon');
+
+        let audioCtx = null;
+
+        // 효과음 생성기 (Web Audio API)
+        function getAudioContext() {
+            if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            return audioCtx;
+        }
+
+        function playTick() {
+            const ctx = getAudioContext();
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(800, ctx.currentTime);
+            gain.gain.setValueAtTime(0.1, ctx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.05);
+            osc.start();
+            osc.stop(ctx.currentTime + 0.05);
+        }
+
+        function playWinSound() {
+            const ctx = getAudioContext();
+            const notes = [523.25, 659.25, 783.99, 1046.50]; 
+            notes.forEach((freq, i) => {
+                const osc = ctx.createOscillator();
+                const gain = ctx.createGain();
+                osc.connect(gain);
+                gain.connect(ctx.destination);
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(freq, ctx.currentTime + i * 0.1);
+                gain.gain.setValueAtTime(0, ctx.currentTime + i * 0.1);
+                gain.gain.linearRampToValueAtTime(0.2, ctx.currentTime + i * 0.1 + 0.05);
+                gain.gain.linearRampToValueAtTime(0, ctx.currentTime + i * 0.1 + 0.2);
+                osc.start(ctx.currentTime + i * 0.1);
+                osc.stop(ctx.currentTime + i * 0.1 + 0.2);
+            });
+        }
+
+        let items = [
+            { id: 1, name: '🥇 아이패드 Pro', qty: 1, color: '#dbeafe' },
+            { id: 2, name: '🥈 에어팟 Max', qty: 2, color: '#bfdbfe' },
+            { id: 3, name: '🥉 백화점 상품권', qty: 5, color: '#93c5fd' },
+            { id: 4, name: '☕ 아이스 커피', qty: 10, color: '#60a5fa' },
+            { id: 5, name: '🍭 에너지 드링크', qty: 30, color: '#3b82f6' },
+            { id: 6, name: '꽝', qty: 100, color: '#f8fafc' }
+        ];
+
+        let currentRotation = 0;
+        let isSpinning = false;
+        const palette = ['#dbeafe', '#bfdbfe', '#93c5fd', '#60a5fa', '#3b82f6', '#2563eb'];
+
+        function init() {
+            renderItemsList();
+            drawWheel();
+        }
+
+        panelToggle.onclick = () => {
+            const isCollapsed = settingsPanel.classList.toggle('collapsed');
+            toggleIcon.innerText = isCollapsed ? '▼' : '▲';
+        };
+
+        function renderItemsList() {
+            itemsList.innerHTML = '';
+            items.forEach((item, index) => {
+                const row = document.createElement('div');
+                row.className = 'item-row flex items-center gap-2';
+                row.innerHTML = `
+                    <input type="color" value="${item.color}" class="color-picker" onchange="updateItem(${index}, 'color', this.value)">
+                    <input type="text" value="${item.name}" class="flex-1 min-w-0" onchange="updateItem(${index}, 'name', this.value)" placeholder="품목명">
+                    <input type="number" value="${item.qty}" class="w-16" onchange="updateItem(${index}, 'qty', this.value)" placeholder="수량">
+                    <button onclick="removeItem(${index})" class="text-blue-300 hover:text-red-500 p-1">✕</button>
+                `;
+                itemsList.appendChild(row);
+            });
+        }
+
+        window.updateItem = (index, field, value) => {
+            if (field === 'qty') items[index][field] = parseInt(value) || 0;
+            else items[index][field] = value;
+            drawWheel();
+        };
+
+        window.removeItem = (index) => {
+            items.splice(index, 1);
+            renderItemsList();
+            drawWheel();
+        };
+
+        addItemBtn.onclick = () => {
+            const newColor = palette[items.length % palette.length];
+            items.push({ id: Date.now(), name: '새 경품', qty: 10, color: newColor });
+            renderItemsList();
+            drawWheel();
+        };
+
+        function drawWheel() {
+            const activeItems = items.filter(item => item.qty > 0);
+            const totalSegments = activeItems.length;
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            
+            if (totalSegments === 0) {
+                ctx.fillStyle = "#eff6ff"; ctx.beginPath();
+                ctx.arc(500, 500, 480, 0, Math.PI * 2); ctx.fill();
+                return;
+            }
+
+            const arcSize = (Math.PI * 2) / totalSegments;
+            activeItems.forEach((item, i) => {
+                const angle = i * arcSize;
+                ctx.beginPath();
+                ctx.fillStyle = item.color;
+                ctx.moveTo(500, 500);
+                ctx.arc(500, 500, 480, angle, angle + arcSize);
+                ctx.fill();
+                ctx.strokeStyle = "rgba(255,255,255,0.8)";
+                ctx.lineWidth = 4;
+                ctx.stroke();
+
+                ctx.save();
+                ctx.translate(500, 500);
+                ctx.rotate(angle + arcSize / 2);
+                ctx.textAlign = "right";
+                
+                const hex = item.color.replace('#', '');
+                const r = parseInt(hex.substring(0,2), 16), g = parseInt(hex.substring(2,4), 16), b = parseInt(hex.substring(4,6), 16);
+                const brightness = (r * 299 + g * 587 + b * 114) / 1000;
+                ctx.fillStyle = brightness > 155 ? "#1e3a8a" : "#ffffff";
+                
+                ctx.font = "bold 44px Pretendard";
+                const displayLabel = item.name.length > 10 ? item.name.substring(0, 9) + '..' : item.name;
+                ctx.fillText(displayLabel, 440, 15);
+                ctx.restore();
+            });
+
+            ctx.beginPath(); ctx.arc(500, 500, 480, 0, Math.PI * 2);
+            ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 10; ctx.stroke();
+        }
+
+        spinBtn.onclick = () => {
+            if (isSpinning) return;
+            const activeItems = items.filter(item => item.qty > 0);
+            if (activeItems.length === 0) return;
+
+            getAudioContext().resume();
+            isSpinning = true;
+            spinBtn.classList.add('disabled');
+
+            // 회전 처리 시간을 300ms(0.3초)로 단축
+            const spinDuration = 300; 
+            const extraSpins = 3 + Math.random() * 2; 
+            const randomOffset = Math.random() * (Math.PI * 2);
+            const totalRotation = (extraSpins * Math.PI * 2) + randomOffset;
+            
+            currentRotation += totalRotation;
+            canvas.style.transform = `rotate(${currentRotation}rad)`;
+
+            // 더 빠른 틱 소리 재생 (20ms 간격으로 더 촘촘하게)
+            const tickInterval = setInterval(playTick, 20);
+            setTimeout(() => clearInterval(tickInterval), spinDuration);
+
+            setTimeout(() => {
+                isSpinning = false;
+                spinBtn.classList.remove('disabled');
+                calculateWinner(currentRotation, activeItems);
+            }, spinDuration);
+        };
+
+        function calculateWinner(rotation, activeItems) {
+            const arcSize = (Math.PI * 2) / activeItems.length;
+            const normalizedRotation = (rotation % (Math.PI * 2));
+            let winningIndex = Math.floor(activeItems.length - (normalizedRotation / arcSize + activeItems.length * 0.25) % activeItems.length);
+            if (winningIndex < 0) winningIndex += activeItems.length;
+            if (winningIndex >= activeItems.length) winningIndex = 0;
+
+            const winner = activeItems[winningIndex];
+            const realIndex = items.findIndex(it => it.id === winner.id);
+            if (realIndex !== -1) {
+                items[realIndex].qty--;
+                renderItemsList(); drawWheel();
+            }
+            
+            playWinSound();
+            winnerNameDisplay.innerText = winner.name;
+            resultModal.style.display = 'flex';
+        }
+
+        closeModalBtn.onclick = () => resultModal.style.display = 'none';
+        window.onload = init;
+    </script>
+</body>
+</html>
